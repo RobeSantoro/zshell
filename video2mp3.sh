@@ -8,40 +8,43 @@ show_help() {
 Usage: ./$script_name [options] files... [existing_output_directory]
 
 Description:
-  Extracts the first audio stream from one or more MKV files and encodes it as
+  Extracts the first audio stream from one or more video files and encodes it as
   MP3 using ffmpeg. By default, files are saved beside their sources using
   high-quality VBR.
+
+Supported containers:
+  mkv, mp4, m4v, mov, avi, webm, wmv, flv, mpg, mpeg, m2ts, ts, 3gp, ogv, vob
 
 Options:
   -q, --quality N         VBR quality from 0 (best) to 9 (smallest). Default: 2.
   -b, --bitrate RATE      Use constant bitrate, for example 192k or 320k.
   -o, --output-dir DIR    Save MP3s in DIR, creating it when necessary.
   -f, --force             Overwrite existing MP3 files.
-  --delete-original, --DO Delete each MKV after its MP3 is safely written.
+  --delete-original, --DO Delete each source video after its MP3 is written.
   -h, --help              Show this help message.
   --                      Treat all remaining arguments as file names.
 
 Examples:
   1. Convert specific files (saves in the same folders):
-     ./$script_name video1.mkv "video 2.mkv"
+     ./$script_name video1.mkv "clip 2.mp4"
 
-  2. Convert all MKVs in the current folder:
-     ./$script_name *.mkv
+  2. Convert all videos in the current folder:
+     ./$script_name *.mkv *.mp4
 
   3. Convert files into an existing output folder:
-     ./$script_name *.mkv ./converted_audio
+     ./$script_name *.mp4 ./converted_audio
 
   4. Create an output folder and encode every file at 320 kbps:
      ./$script_name --bitrate 320k --output-dir ./converted_audio *.mkv
 
-  5. Convert files, then delete each successfully converted MKV:
-     ./$script_name --delete-original *.mkv
+  5. Convert files, then delete each successfully converted source:
+     ./$script_name --delete-original *.mp4
 
 Notes:
   The first audio stream and global metadata are used; video is omitted.
   Existing MP3s are skipped unless --force is specified. --delete-original
-  only removes an MKV after a successful conversion; skipped and failed files
-  are always retained.
+  only removes a source file after a successful conversion; skipped and failed
+  files are always retained.
 
 Dependency:
   Requires 'ffmpeg' (install on macOS with: brew install ffmpeg)
@@ -65,6 +68,7 @@ dest_dir_was_set=0
 force=0
 delete_original=0
 files_list=()
+supported_extensions=(mkv mp4 m4v mov avi webm wmv flv mpg mpeg m2ts ts 3gp ogv vob)
 
 while [ "$#" -gt 0 ]; do
     case "$1" in
@@ -202,24 +206,32 @@ failed=0
 
 printf 'Starting conversion (%s)...\n' "$encoding_description"
 
-for mkv_file in "${files_list[@]}"; do
-    if [ ! -f "$mkv_file" ]; then
-        printf "Error: '%s' is not a file.\n" "$mkv_file" >&2
+for input_file in "${files_list[@]}"; do
+    if [ ! -f "$input_file" ]; then
+        printf "Error: '%s' is not a file.\n" "$input_file" >&2
         failed=$((failed + 1))
         continue
     fi
 
-    if [[ "$mkv_file" != *.mkv ]]; then
-        printf "Ignored: '%s' is not an MKV file.\n" "$mkv_file" >&2
+    is_supported_video=0
+    for extension in "${supported_extensions[@]}"; do
+        if [[ "$input_file" == *."$extension" ]]; then
+            is_supported_video=1
+            break
+        fi
+    done
+
+    if [ "$is_supported_video" -eq 0 ]; then
+        printf "Ignored: '%s' is not a supported video file.\n" "$input_file" >&2
         failed=$((failed + 1))
         continue
     fi
 
     if [ -n "$dest_dir" ]; then
-        base_name=$(basename "$mkv_file")
+        base_name=$(basename "$input_file")
         output_file="$dest_dir/${base_name%.*}.mp3"
     else
-        output_file="${mkv_file%.*}.mp3"
+        output_file="${input_file%.*}.mp3"
     fi
 
     if [ -e "$output_file" ] && [ "$force" -eq 0 ]; then
@@ -239,20 +251,20 @@ for mkv_file in "${files_list[@]}"; do
     # Encode into a temporary file, then move it into place. This prevents a
     # failed conversion from leaving a partial MP3 or destroying an older one.
     if ffmpeg -hide_banner -loglevel error -stats -y \
-        -i "$mkv_file" \
+        -i "$input_file" \
         -map 0:a:0 -map_metadata 0 -vn \
         -c:a libmp3lame "${encoding_args[@]}" \
         -id3v2_version 3 -f mp3 "$current_temp"; then
         if mv -f -- "$current_temp" "$output_file"; then
             current_temp=""
-            printf 'Converted: %s -> %s\n' "$mkv_file" "$output_file"
+            printf 'Converted: %s -> %s\n' "$input_file" "$output_file"
             converted=$((converted + 1))
             if [ "$delete_original" -eq 1 ]; then
-                if rm -- "$mkv_file"; then
-                    printf 'Deleted original: %s\n' "$mkv_file"
+                if rm -- "$input_file"; then
+                    printf 'Deleted original: %s\n' "$input_file"
                     deleted=$((deleted + 1))
                 else
-                    printf "Error: Converted successfully, but could not delete '%s'.\n" "$mkv_file" >&2
+                    printf "Error: Converted successfully, but could not delete '%s'.\n" "$input_file" >&2
                     failed=$((failed + 1))
                 fi
             fi
@@ -262,7 +274,7 @@ for mkv_file in "${files_list[@]}"; do
             failed=$((failed + 1))
         fi
     else
-        printf "Error converting: '%s'\n" "$mkv_file" >&2
+        printf "Error converting: '%s'\n" "$input_file" >&2
         cleanup_temp
         failed=$((failed + 1))
     fi

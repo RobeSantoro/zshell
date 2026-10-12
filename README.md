@@ -9,7 +9,7 @@ The scripts are standalone: there is no build process, package manager, or globa
 | Script | Purpose | Default output | Dependencies |
 | --- | --- | --- | --- |
 | `flac2mp3.sh` | Converts one or more FLAC files to MP3 and preserves compatible metadata and cover art | Next to the FLAC, with a `.mp3` extension | `ffmpeg` |
-| `mkv2mp3.sh` | Extracts the first audio track from one or more MKV files and encodes it to MP3 | Next to the MKV, with a `.mp3` extension | `ffmpeg` |
+| `video2mp3.sh` | Extracts the first audio track from one or more video files (MKV, MP4, MOV, and other common containers) and encodes it to MP3 | Next to the source, with a `.mp3` extension | `ffmpeg` |
 | `png2webp.sh` | Converts PNG images to WebP with quality 80 | Next to the PNG, with a `.webp` extension | `cwebp` |
 | `jpg2webp.sh` | Converts JPG/JPEG images to WebP with quality 80 | Next to the JPG/JPEG, with a `.webp` extension | `cwebp` |
 | `luma2alpha.sh` | Uses inverted, high-contrast luminance as the alpha channel | `<name>_alpha.png` | ImageMagick |
@@ -78,15 +78,16 @@ after an edit is the intended way to pick up a new cask or formula.
 ./flac2mp3.sh --output-dir ./mp3 *.flac
 ```
 
-### MKV to MP3
+### Video to MP3
 
-`mkv2mp3.sh` uses the first audio track of the MKV, omits the video, and preserves global metadata compatible with MP3.
+`video2mp3.sh` uses the first audio track of the video, omits the image, and preserves global metadata compatible with MP3. It accepts MKV, MP4, M4V, MOV, AVI, WebM, WMV, FLV, MPG, MPEG, M2TS, TS, 3GP, OGV, and VOB, whatever the case of the extension; an unsupported format is reported and skipped. Lossless audio sources such as FLAC belong to `flac2mp3.sh`.
 
 ```bash
-./mkv2mp3.sh recording.mkv
-./mkv2mp3.sh *.mkv
-./mkv2mp3.sh --quality 0 *.mkv
-./mkv2mp3.sh --bitrate 320k --output-dir ./audio *.mkv
+./video2mp3.sh recording.mkv
+./video2mp3.sh *.mp4
+./video2mp3.sh *.mkv *.mp4
+./video2mp3.sh --quality 0 *.mkv
+./video2mp3.sh --bitrate 320k --output-dir ./audio *.mp4
 ```
 
 The options shared by the two converters are:
@@ -103,7 +104,7 @@ The options shared by the two converters are:
 You can also pass an already existing destination directory as the last argument:
 
 ```bash
-./mkv2mp3.sh *.mkv ./existing_audio
+./video2mp3.sh *.mp4 ./existing_audio
 ```
 
 The audio converters first write to a temporary file and move it to the destination only once finished. Without `--force`, an MP3 that already exists is skipped. With `--delete-original`, skipped files or failed conversions are not deleted.
@@ -247,7 +248,7 @@ output can actually be read.
 ## Safety and overwriting
 
 - Use `--delete-original` only when you really want to remove the audio or video sources.
-- `flac2mp3.sh` and `mkv2mp3.sh` protect existing outputs unless `--force` is used explicitly.
+- `flac2mp3.sh` and `video2mp3.sh` protect existing outputs unless `--force` is used explicitly.
 - The WebP scripts, `luma2alpha.sh`, `flatpdf.sh`, and `prepend.sh` do not implement the same full protection: check the destination names in advance.
 - Enclose paths containing spaces in quotes.
 - `setup.sh` installs software and rewrites shell profiles. It backs up before rewriting and leaves unrelated settings alone, but review the cask and formula lists before running it.
@@ -257,12 +258,12 @@ output can actually be read.
 There is no automated test suite. You can at least verify the syntax with:
 
 ```bash
-bash -n flac2mp3.sh kill-dsh.sh ollama-dsh-login.sh jpg2webp.sh luma2alpha.sh mkv2mp3.sh ollama-launch-dsh.sh png2webp.sh prepend.sh setup.sh
+bash -n flac2mp3.sh kill-dsh.sh ollama-dsh-login.sh jpg2webp.sh luma2alpha.sh video2mp3.sh ollama-launch-dsh.sh png2webp.sh prepend.sh setup.sh
 zsh -n flatpdf.sh
 ```
 
 For the specific help of a script that supports it:
 
 ```bash
-./mkv2mp3.sh --help
+./video2mp3.sh --help
 ```

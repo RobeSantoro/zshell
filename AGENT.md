@@ -9,7 +9,7 @@ These instructions apply to the entire project directory.
 ## Project map
 
 - `flac2mp3.sh`: FLAC → MP3 conversion with `ffmpeg`, safe temporary output, and optional deletion of the source.
-- `mkv2mp3.sh`: extraction of the first MKV audio track → MP3 with the same guarantees as `flac2mp3.sh`.
+- `video2mp3.sh`: extraction of the first audio track of a video file (MKV, MP4, MOV, and the other containers listed in its `--help`) → MP3 with the same guarantees as `flac2mp3.sh`.
 - `png2webp.sh` and `jpg2webp.sh`: image conversion with `cwebp`, quality fixed at 80.
 - `luma2alpha.sh`: alpha channel compositing with ImageMagick.
 - `flatpdf.sh`: PDF rasterization and recompression; it is the only Zsh script.
@@ -34,7 +34,7 @@ These instructions apply to the entire project directory.
 ## Safety invariants
 
 - A conversion must not destroy a valid output or leave a partial file behind.
-- For `flac2mp3.sh` and `mkv2mp3.sh`, preserve the temporary file → success check → final move flow.
+- For `flac2mp3.sh` and `video2mp3.sh`, preserve the temporary file → success check → final move flow.
 - Do not change the default behavior that skips existing MP3s. Overwriting must require `--force`.
 - The source must be deleted only after a successful conversion and move, and only with `--delete-original` or `--DO`.
 - An error, a skipped file, or an input with no audio track must not cause deletion of the source.
@@ -55,7 +55,7 @@ These instructions apply to the entire project directory.
 After every change, run at least:
 
 ```bash
-bash -n flac2mp3.sh kill-dsh.sh ollama-dsh-login.sh jpg2webp.sh luma2alpha.sh mkv2mp3.sh ollama-launch-dsh.sh png2webp.sh prepend.sh setup.sh
+bash -n flac2mp3.sh kill-dsh.sh ollama-dsh-login.sh jpg2webp.sh luma2alpha.sh video2mp3.sh ollama-launch-dsh.sh png2webp.sh prepend.sh setup.sh
 zsh -n flatpdf.sh
 git diff --check
 ```
