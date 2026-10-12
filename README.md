@@ -39,7 +39,7 @@ chmod +x ./*.sh
 `setup.sh` provisions a fresh Apple Silicon Mac. It installs Homebrew when
 missing, a fixed list of casks and formulae, Node through `fnm`, and `pnpm`; it
 then writes the zsh login and profile blocks, the Ghostty font, the Raycast
-`btop`, `Hermes`, and `kill-dsh` launchers, four personal aliases, the `gb`
+`btop`, `Hermes`, `dsh`, and `kill-dsh` launchers, four personal aliases, the `gb`
 function, and the global Git identity. It requires macOS on Apple Silicon and
 refuses to run as `root`.
 
@@ -166,6 +166,39 @@ The Automator workflows are not versioned in this repository: they contain local
 
 The `Convert MKV to MP3` Quick Action accepts Finder items generically because macOS Sonoma may not associate MKVs with a standard video type; before running `ffmpeg`, the workflow still verifies that every file has a `.mkv` extension.
 
+## Starting DeepSeek Harness from Raycast
+
+`setup.sh` installs a Raycast launcher named `dsh`, so starting DeepSeek Harness
+is the same gesture as starting any other application: type `dsh`, press Enter.
+Nothing else is needed, no Terminal window appears, and Raycast returns
+immediately.
+
+The bundle executable decides what is actually missing and does only that:
+
+- **Nothing listening on port 3080** — it starts `ollama-launch-dsh.sh`
+  detached, waits for the `dsh web:` URL, and opens it. A cold start takes a few
+  seconds.
+- **DSH already running** — it starts nothing, so the launcher and the login
+  item never fight over the port, and brings the existing window forward.
+
+The window is the `DeepSeek Harness` Chrome App shortcut. It is opened with the
+authenticated URL, but only after the launcher has verified that token: DSH
+issues a fresh per-process token, an old one answers `401`, and a valid one
+answers `303`, so a stale URL from the log is never handed to the browser.
+
+Every attempt is appended to `~/Library/Logs/ollama-launch-dsh.log` under a
+`[dsh-launcher]` tag — the same log the login item writes. A launch that fails
+reports the reason in an alert instead of staying silent. One failure has a
+known cause: a model that needs an interactive confirmation (an Ollama plan
+upgrade, for example) cannot be answered by a headless launch, and the alert
+says so instead of printing the raw error.
+
+```bash
+tail -n 20 ~/Library/Logs/ollama-launch-dsh.log   # what the launcher did
+```
+
+`kill-dsh` is the counterpart: it stops the server again.
+
 ## DeepSeek Harness at login
 
 `ollama-dsh-login.sh` manages the LaunchAgent that runs `ollama launch dsh`
@@ -181,6 +214,10 @@ Background**.
 ./ollama-dsh-login.sh restart     # stop and start again
 ./ollama-dsh-login.sh uninstall   # stop and remove
 ```
+
+With the `dsh` Raycast launcher above, this login item is optional: DSH starts
+when you ask for it. Install the login item when DSH should already be running
+at login, for example because something else connects to port 3080 on its own.
 
 The agent runs `ollama-launch-dsh.sh`, a wrapper rather than the bare command,
 because launchd starts jobs with a minimal `PATH`: `dsh` is installed in the fnm

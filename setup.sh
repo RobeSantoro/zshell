@@ -360,6 +360,139 @@ chmod +x "$hermes_app/Contents/MacOS/Hermes"
 register_launcher "$hermes_app"
 printf 'Raycast launcher ready: type "Hermes" in Raycast and press Enter.\n'
 
+# dsh: DeepSeek Harness, started on demand. The bundle executable starts the
+# server when it is not up yet and then brings the web UI window forward, so a
+# single Raycast entry replaces the start-and-open pair. The bundle carries the
+# name used every day: type "dsh".
+dsh_app="$(create_launcher_app dsh local.dsh.launcher)"
+cat > "$dsh_app/Contents/MacOS/dsh" <<'DSH_LAUNCHER'
+#!/bin/bash
+# Starts DeepSeek Harness if it is not up yet, then shows its window. The server
+# runs detached from this bundle: no Terminal window and no Dock icon stays
+# behind, and the output is appended to the log the login item writes as well.
+#
+# The start is delegated to ollama-launch-dsh.sh, the wrapper the LaunchAgent
+# runs, so the fnm PATH, the model configured for the `dsh` integration, the
+# wait for Ollama, and the "already listening" guard stay in one place.
+set -u
+PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+export PATH
+
+dsh_wrapper="$HOME/CODE/zshell/ollama-launch-dsh.sh"
+dsh_log="$HOME/Library/Logs/ollama-launch-dsh.log"
+dsh_host="127.0.0.1"
+dsh_port="3080"
+dsh_web_app="$HOME/Applications/Chrome Apps.localized/DeepSeek Harness.app"
+
+note() {
+  printf '%s [dsh-launcher] %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" >> "$dsh_log"
+}
+
+# AppleScript cannot carry a double quote inside the message, so they are
+# dropped rather than making the alert fail to parse.
+alert() {
+  local title="${1//\"/}"
+  local message="${2//\"/}"
+  osascript -e "display alert \"$title\" message \"$message\"" >/dev/null 2>&1
+}
+
+listening() { /usr/bin/nc -z "$dsh_host" "$dsh_port" >/dev/null 2>&1; }
+
+# The newest `dsh web:` URL in the log may belong to a previous run: DSH issues
+# a fresh per-process token, and an old one answers 401 while a valid one
+# answers 303. Only a token the server accepts is handed to the browser, because
+# that is also what grants the cookie.
+usable_url() {
+  local url code
+  url="$(grep -oE "http://${dsh_host//./\\.}:${dsh_port}/\\?token=[A-Za-z0-9_-]+" "$dsh_log" 2>/dev/null | tail -1)"
+  [ -n "$url" ] || return 1
+  code="$(/usr/bin/curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$url")"
+  case "$code" in
+    2?? | 3??) printf '%s\n' "$url" ;;
+    *) return 1 ;;
+  esac
+}
+
+mkdir -p "$(dirname "$dsh_log")" 2>/dev/null
+
+url=""
+if listening; then
+  url="$(usable_url || true)"
+  [ -n "$url" ] || note "the server is already up but no usable token was found; bringing the window forward"
+else
+  if [ ! -r "$dsh_wrapper" ]; then
+    alert "DeepSeek Harness could not start" "ollama-launch-dsh.sh was not found under ~/CODE/zshell. Clone the zshell repository there."
+    exit 1
+  fi
+
+  # Everything the wrapper writes from here on belongs to this run, so a failure
+  # can be reported with the line DSH itself printed.
+  log_before="$(wc -l < "$dsh_log" 2>/dev/null | tr -d ' ')"
+  [ -n "$log_before" ] || log_before=0
+
+  note "starting the DSH server: $dsh_wrapper"
+  nohup /bin/bash "$dsh_wrapper" </dev/null >>"$dsh_log" 2>&1 &
+  starter=$!
+
+  # The wrapper waits up to 30 seconds for Ollama before it starts DSH, so the
+  # budget is longer than a cold start. The loop stops before the end when there
+  # is nothing left to wait for: the port is up but its URL does not follow, or
+  # the wrapper exited without the port at all. A successful launch looks like a
+  # usable URL, which is the same event the browser needs.
+  listening_for=0
+  for _ in $(seq 1 75); do
+    sleep 1
+    [ -n "$url" ] || url="$(usable_url || true)"
+    if [ -n "$url" ]; then
+      break
+    fi
+    if listening; then
+      listening_for=$((listening_for + 1))
+      if [ "$listening_for" -ge 15 ]; then
+        break
+      fi
+    elif ! kill -0 "$starter" 2>/dev/null; then
+      break
+    fi
+  done
+
+  if ! listening; then
+    reason="$(tail -n +$((log_before + 1)) "$dsh_log" 2>/dev/null | grep -v '^[[:space:]]*$' | tail -n 2 | tr '\n' ' ')"
+    [ -n "$reason" ] || reason="nothing was written to $dsh_log"
+    case "$reason" in
+      *'could not open a new TTY'*)
+        # Ollama asks for an interactive confirmation when the configured model
+        # needs a plan it does not have. A silent launch cannot answer it, so
+        # report the cause instead of the raw error.
+        reason="the model configured for dsh asked for an interactive confirmation, which a silent launch cannot answer. Choose a model that runs locally, for example: ollama launch dsh --model gemma4:26b"
+        ;;
+    esac
+    note "start failed: $reason"
+    alert "DeepSeek Harness did not start" "$reason"
+    exit 1
+  fi
+fi
+
+if [ -n "$url" ]; then
+  note "opening $url"
+  if [ -d "$dsh_web_app" ]; then
+    open -a "$dsh_web_app" "$url" || open "$url"
+  else
+    note "no Chrome App named DeepSeek Harness; opening the default browser"
+    open "$url"
+  fi
+elif [ -d "$dsh_web_app" ]; then
+  open -a "$dsh_web_app"
+else
+  alert "DeepSeek Harness is running" "The window could not be opened automatically. The authenticated URL is the last 'dsh web:' line of $dsh_log."
+fi
+
+exit 0
+DSH_LAUNCHER
+chmod +x "$dsh_app/Contents/MacOS/dsh"
+register_launcher "$dsh_app"
+printf 'Raycast launcher ready: type "dsh" in Raycast and press Enter.\n'
+
 # kill-dsh: stops the DSH agent and its server. The run lasts a second or two,
 # so the window is held open until Enter: the log of what was stopped is the
 # reason for the launcher, and a window closing on its own would take it away

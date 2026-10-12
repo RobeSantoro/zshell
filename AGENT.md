@@ -17,7 +17,7 @@ These instructions apply to the entire project directory.
 - `ollama-launch-dsh.sh`: starts `ollama launch dsh` with no Terminal window; it is the program the LaunchAgent runs, and exists to supply the fnm `PATH` and a duplicate-server guard.
 - `ollama-dsh-login.sh`: manages the LaunchAgent `com.robe.ollama-launch-dsh.plist` (install, uninstall, status, restart, open), kept in the repository as its template.
 - `kill-dsh.sh`: stops DSH and its server: it boots the LaunchAgent out, then terminates whatever still listens on port 3080. It reverses `ollama-dsh-login.sh install` and is safe to run when nothing is listening.
-- `setup.sh`: bootstrap for a new Apple Silicon Mac: Homebrew, casks, formulae, Node through `fnm`, zsh profile blocks, the Ghostty font, the Raycast `btop`, `Hermes`, and `kill-dsh` launchers, aliases, the `gb` function, and the global Git identity.
+- `setup.sh`: bootstrap for a new Apple Silicon Mac: Homebrew, casks, formulae, Node through `fnm`, zsh profile blocks, the Ghostty font, the Raycast `btop`, `Hermes`, `dsh`, and `kill-dsh` launchers, aliases, the `gb` function, and the global Git identity. The `dsh` launcher starts the agent on demand and opens its window, while `kill-dsh` stops it: the two are the everyday pair, and the login item is optional on top of them.
 - `README.md`: user documentation and dependency overview.
 
 ## Working rules
