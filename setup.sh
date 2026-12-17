@@ -382,7 +382,8 @@ dsh_wrapper="$HOME/CODE/zshell/ollama-launch-dsh.sh"
 dsh_log="$HOME/Library/Logs/ollama-launch-dsh.log"
 dsh_host="127.0.0.1"
 dsh_port="3080"
-dsh_web_app="$HOME/Applications/Chrome Apps.localized/DeepSeek Harness.app"
+dsh_web_url="http://$dsh_host:$dsh_port/"
+dsh_chrome="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 
 note() {
   printf '%s [dsh-launcher] %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" >> "$dsh_log"
@@ -397,6 +398,26 @@ alert() {
 }
 
 listening() { /usr/bin/nc -z "$dsh_host" "$dsh_port" >/dev/null 2>&1; }
+
+# A live client connection means a DSH page is already open in a browser.
+# Without this check every Raycast invocation would open another standalone
+# Chrome window.
+has_client() {
+  /usr/sbin/lsof -nP -iTCP:"$dsh_port" -sTCP:ESTABLISHED >/dev/null 2>&1
+}
+
+# Chrome's own app mode loads the given URL in a standalone window and stores
+# the auth cookie in the default Chrome profile. The installed DeepSeek Harness
+# Chrome App shim ignores a URL passed as a document and would open the bare
+# origin instead, which the server answers with "authentication required".
+open_dsh_window() {
+  local url="$1"
+  if [ -x "$dsh_chrome" ]; then
+    nohup "$dsh_chrome" --app="$url" </dev/null >/dev/null 2>&1 &
+  else
+    open "$url"
+  fi
+}
 
 # The newest `dsh web:` URL in the log may belong to a previous run: DSH issues
 # a fresh per-process token, and an old one answers 401 while a valid one
@@ -417,8 +438,13 @@ mkdir -p "$(dirname "$dsh_log")" 2>/dev/null
 
 url=""
 if listening; then
+  if has_client; then
+    note "a DSH page is already connected; bringing Chrome forward"
+    open -a "Google Chrome" >/dev/null 2>&1 || true
+    exit 0
+  fi
   url="$(usable_url || true)"
-  [ -n "$url" ] || note "the server is already up but no usable token was found; bringing the window forward"
+  [ -n "$url" ] || note "the server is already up but no usable token was found; opening its base URL"
 else
   if [ ! -r "$dsh_wrapper" ]; then
     alert "DeepSeek Harness could not start" "ollama-launch-dsh.sh was not found under ~/CODE/zshell. Clone the zshell repository there."
@@ -475,16 +501,10 @@ fi
 
 if [ -n "$url" ]; then
   note "opening $url"
-  if [ -d "$dsh_web_app" ]; then
-    open -a "$dsh_web_app" "$url" || open "$url"
-  else
-    note "no Chrome App named DeepSeek Harness; opening the default browser"
-    open "$url"
-  fi
-elif [ -d "$dsh_web_app" ]; then
-  open -a "$dsh_web_app"
+  open_dsh_window "$url"
 else
-  alert "DeepSeek Harness is running" "The window could not be opened automatically. The authenticated URL is the last 'dsh web:' line of $dsh_log."
+  note "opening $dsh_web_url without a token"
+  open_dsh_window "$dsh_web_url"
 fi
 
 exit 0

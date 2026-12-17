@@ -29,8 +29,7 @@ DOMAIN="gui/$(id -u)"
 # Keep these in step with the wrapper's defaults.
 DSH_WEB_HOST="${DSH_WEB_HOST:-127.0.0.1}"
 DSH_WEB_PORT="${DSH_WEB_PORT:-3080}"
-# Name of the Chrome App shortcut to hand the authenticated URL to.
-DSH_APP_NAME="${DSH_APP_NAME:-DeepSeek Harness}"
+CHROME_BIN="${CHROME_BIN:-/Applications/Google Chrome.app/Contents/MacOS/Google Chrome}"
 
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 info() { printf '%s\n' "$*"; }
@@ -47,8 +46,8 @@ Commands:
   uninstall    Unload the LaunchAgent and remove its plist
   status       Show launchd state, DSH web port, and the last log lines
   restart      Unload and load the LaunchAgent again
-  open         Open the current authenticated URL in the Chrome App, for when
-               the GUI answers "dsh web authentication required"
+  open         Open the current authenticated URL in a standalone Chrome
+               window, for when the GUI answers "dsh web authentication required"
   -h, --help   Show this help
 USAGE
 }
@@ -80,17 +79,11 @@ latest_url() {
   grep -oE "$pattern" "$LOG_FILE" 2>/dev/null | tail -1
 }
 
-# Print the Chrome App shortcut for DSH, if one is installed.
-find_dsh_app() {
-  local candidate
-  for candidate in "$HOME/Applications/Chrome Apps.localized/$DSH_APP_NAME.app" \
-                   "/Applications/Chrome Apps.localized/$DSH_APP_NAME.app"; do
-    if [ -d "$candidate" ]; then
-      printf '%s\n' "$candidate"
-      return 0
-    fi
-  done
-  return 1
+# Chrome's own app mode loads the given URL in a standalone window and stores
+# the auth cookie. The installed Chrome App shim ignores a URL passed as a
+# document, so it would open the bare origin with "authentication required".
+open_chrome_url() {
+  nohup "$CHROME_BIN" --app="$1" </dev/null >/dev/null 2>&1 &
 }
 
 cmd_install() {
@@ -165,22 +158,18 @@ cmd_open() {
   nc -z "$DSH_WEB_HOST" "$DSH_WEB_PORT" >/dev/null 2>&1 \
     || die "nothing is listening on $DSH_WEB_HOST:$DSH_WEB_PORT; start it with: $0 restart"
 
-  local url app
+  local url
   url="$(latest_url)"
   [ -n "$url" ] || die "no authenticated URL in $LOG_FILE; restart DSH web with: $0 restart"
 
   info "Authenticated URL:"
   info "  $url"
 
-  app="$(find_dsh_app)"
-  if [ -n "$app" ]; then
-    info "  opening in: $app"
-    if ! open -a "$app" "$url"; then
-      info "  the app refused the URL; trying the default browser"
-      open "$url" || die "could not open $url"
-    fi
+  if [ -x "$CHROME_BIN" ]; then
+    info "  opening in a standalone Chrome window"
+    open_chrome_url "$url"
   else
-    info "  no Chrome App shortcut found; opening in the default browser"
+    info "  Chrome not found; opening in the default browser"
     open "$url" || die "could not open $url"
   fi
 

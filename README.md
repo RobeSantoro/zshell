@@ -181,10 +181,13 @@ The bundle executable decides what is actually missing and does only that:
 - **DSH already running** — it starts nothing, so the launcher and the login
   item never fight over the port, and brings the existing window forward.
 
-The window is the `DeepSeek Harness` Chrome App shortcut. It is opened with the
-authenticated URL, but only after the launcher has verified that token: DSH
-issues a fresh per-process token, an old one answers `401`, and a valid one
-answers `303`, so a stale URL from the log is never handed to the browser.
+The window is a standalone Chrome window opened in Chrome's app mode at the
+authenticated URL. The installed `DeepSeek Harness` Chrome App shortcut is not
+used by the launcher: the shim ignores a URL passed as a document
+(`open -a App URL`) and would load its bare start URL, which answers
+`authentication required`. The launcher verifies the token first: DSH issues a
+fresh per-process token, an old one answers `401`, and a valid one answers
+`303`, so a stale URL from the log is never handed to the browser.
 
 Every attempt is appended to `~/Library/Logs/ollama-launch-dsh.log` under a
 `[dsh-launcher]` tag — the same log the login item writes. A launch that fails
@@ -259,10 +262,9 @@ required`. Hand the current URL to the browser again with:
 ./ollama-dsh-login.sh open
 ```
 
-It reads the latest `dsh web:` URL from the log and opens it in the Chrome App
-shortcut (falling back to the default browser). Cookies belong to one browser
-profile, so the shortcut and the browser that authenticates are not
-interchangeable.
+It reads the latest `dsh web:` URL from the log and opens it in a standalone
+Chrome window (falling back to the default browser). Chrome's app mode shares
+the normal Chrome profile, so the cookie set here is the one later windows use.
 
 ## Stopping DeepSeek Harness
 
